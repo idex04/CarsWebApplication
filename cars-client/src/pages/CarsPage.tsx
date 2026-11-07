@@ -1,54 +1,88 @@
+import axios from 'axios';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
-import { bodyTypeLabels, fuelTypeLabels, type Car } from '../models/Car';
+import CarCard from '../components/CarCard';
+import type { Car } from '../models/Car';
 import { deleteCar, getCars } from '../services/carService';
+import { useCarUiStore } from '../store/useCarUiStore';
 
 export default function CarsPage() {
   const [cars, setCars] = useState<Car[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [search, setSearch] = useState('');
+
+  const searchTerm = useCarUiStore((state) => state.searchTerm);
+  const setSearchTerm = useCarUiStore((state) => state.setSearchTerm);
+  const showFavoritesOnly = useCarUiStore((state) => state.showFavoritesOnly);
+  const setShowFavoritesOnly = useCarUiStore(
+    (state) => state.setShowFavoritesOnly,
+  );
+  const favoriteCarIds = useCarUiStore((state) => state.favoriteCarIds);
+  const removeFavorite = useCarUiStore((state) => state.removeFavorite);
 
   useEffect(() => {
     const controller = new AbortController();
 
     async function loadCars() {
       try {
-        setLoading(true);
+        setIsLoading(true);
         setError(null);
-        const data = await getCars(controller.signal);
-        setCars(data);
-      } catch (err) {
-        if (err instanceof DOMException && err.name === 'AbortError') return;
-        setError(err instanceof Error ? err.message : 'Błąd pobierania danych.');
+        const loadedCars = await getCars(controller.signal);
+        setCars(loadedCars);
+      } catch (caughtError) {
+        if (axios.isCancel(caughtError)) {
+          return;
+        }
+        if (caughtError instanceof Error) {
+          setError(caughtError.message);
+        } else {
+          setError('Wystapil nieznany blad.');
+        }
       } finally {
-        setLoading(false);
+        if (!controller.signal.aborted) {
+          setIsLoading(false);
+        }
       }
     }
 
     loadCars();
-    return () => controller.abort();
+
+    return () => {
+      controller.abort();
+    };
   }, []);
 
   async function handleDelete(id: string) {
     const confirmed = window.confirm(
-      'Czy na pewno chcesz usunąć ten samochód?'
+      'Czy na pewno chcesz usunąć ten samochód?',
     );
     if (!confirmed) return;
 
     try {
       await deleteCar(id);
-      setCars((prev) => prev.filter((c) => c.id !== id));
+      removeFavorite(id);
+      setCars((currentCars) => currentCars.filter((car) => car.id !== id));
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Nie udało się usunąć samochodu.');
+      alert(
+        err instanceof Error ? err.message : 'Nie udało się usunąć samochodu.',
+      );
     }
   }
 
-  const filteredCars = cars.filter((car) =>
-    `${car.brand} ${car.model}`.toLowerCase().includes(search.toLowerCase())
-  );
+  const normalizedSearch = searchTerm.trim().toLowerCase();
 
-  if (loading) return <p>Ładowanie listy samochodów...</p>;
+  const visibleCars = cars.filter((car) => {
+    const matchesSearch =
+      car.brand.toLowerCase().includes(normalizedSearch) ||
+      car.model.toLowerCase().includes(normalizedSearch);
+
+    const matchesFavorite =
+      !showFavoritesOnly || favoriteCarIds.includes(car.id);
+
+    return matchesSearch && matchesFavorite;
+  });
+
+  if (isLoading) return <p>Ładowanie listy samochodów...</p>;
   if (error) return <p className="error-msg">Błąd: {error}</p>;
 
   return (
@@ -60,46 +94,30 @@ export default function CarsPage() {
         </Link>
       </div>
 
-      <div className="filter-box">
+      <div className="cars-toolbar">
         <input
-          type="text"
-          placeholder="Filtruj po marce lub modelu..."
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
+          type="search"
+          placeholder="Szukaj po marce lub modelu..."
+          value={searchTerm}
+          onChange={(event) => setSearchTerm(event.target.value)}
         />
+
+        <label className="favorite-filter">
+          <input
+            type="checkbox"
+            checked={showFavoritesOnly}
+            onChange={(event) => setShowFavoritesOnly(event.target.checked)}
+          />
+          Tylko ulubione
+        </label>
       </div>
 
-      {filteredCars.length === 0 ? (
+      {visibleCars.length === 0 ? (
         <p>Brak samochodów do wyświetlenia.</p>
       ) : (
         <div className="car-grid">
-          {filteredCars.map((car) => (
-            <div key={car.id} className="card car-item">
-              <div>
-                <h3>
-                  {car.brand} {car.model}
-                </h3>
-                <p>
-                  Nadwozie: {bodyTypeLabels[car.bodyType] ?? car.bodyType} | Paliwo:{' '}
-                  {fuelTypeLabels[car.fuelType] ?? car.fuelType} | Pojemność:{' '}
-                  {car.engineCapacity} cm³
-                </p>
-              </div>
-              <div className="actions">
-                <Link to={`/cars/${car.id}`} className="btn btn-secondary">
-                  Szczegóły
-                </Link>
-                <Link to={`/cars/${car.id}/edit`} className="btn btn-warning">
-                  Edytuj
-                </Link>
-                <button
-                  onClick={() => handleDelete(car.id)}
-                  className="btn btn-danger"
-                >
-                  Usuń
-                </button>
-              </div>
-            </div>
+          {visibleCars.map((car) => (
+            <CarCard key={car.id} car={car} onDelete={handleDelete} />
           ))}
         </div>
       )}

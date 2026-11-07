@@ -1,3 +1,4 @@
+import axios from 'axios';
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import CarForm from '../components/CarForm';
@@ -20,11 +21,19 @@ export default function EditCarPage() {
         setLoading(true);
         const data = await getCarById(id!, controller.signal);
         setCar(data);
-      } catch (err) {
-        if (err instanceof DOMException && err.name === 'AbortError') return;
-        setError(err instanceof Error ? err.message : 'Błąd ładowania samochodu.');
+      } catch (caughtError) {
+        if (axios.isCancel(caughtError)) {
+          return;
+        }
+        setError(
+          caughtError instanceof Error
+            ? caughtError.message
+            : 'Błąd ładowania samochodu.',
+        );
       } finally {
-        setLoading(false);
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
       }
     }
 

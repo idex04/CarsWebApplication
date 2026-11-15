@@ -4,6 +4,7 @@ import { Link } from 'react-router';
 import CarCard from '../components/CarCard';
 import type { Car } from '../models/Car';
 import { deleteCar, getCars } from '../services/carService';
+import { useAuthStore } from '../store/useAuthStore';
 import { useCarUiStore } from '../store/useCarUiStore';
 
 export default function CarsPage() {
@@ -11,14 +12,19 @@ export default function CarsPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  const user = useAuthStore((state) => state.user);
   const searchTerm = useCarUiStore((state) => state.searchTerm);
   const setSearchTerm = useCarUiStore((state) => state.setSearchTerm);
   const showFavoritesOnly = useCarUiStore((state) => state.showFavoritesOnly);
   const setShowFavoritesOnly = useCarUiStore(
     (state) => state.setShowFavoritesOnly,
   );
-  const favoriteCarIds = useCarUiStore((state) => state.favoriteCarIds);
+  const favoriteCarIdsByUser = useCarUiStore(
+    (state) => state.favoriteCarIdsByUser,
+  );
   const removeFavorite = useCarUiStore((state) => state.removeFavorite);
+
+  const favoriteCarIds = user ? (favoriteCarIdsByUser[user.id] ?? []) : [];
 
   useEffect(() => {
     const controller = new AbortController();
@@ -60,7 +66,9 @@ export default function CarsPage() {
 
     try {
       await deleteCar(id);
-      removeFavorite(id);
+      if (user) {
+        removeFavorite(user.id, id);
+      }
       setCars((currentCars) => currentCars.filter((car) => car.id !== id));
     } catch (err) {
       alert(

@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { bodyTypeLabels, fuelTypeLabels, type Car } from '../models/Car';
 import { getCarById } from '../services/carService';
+import { useAuthStore } from '../store/useAuthStore';
 import { useCarUiStore } from '../store/useCarUiStore';
 
 export default function CarDetailsPage() {
@@ -11,8 +12,13 @@ export default function CarDetailsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const favoriteCarIds = useCarUiStore((state) => state.favoriteCarIds);
+  const user = useAuthStore((state) => state.user);
+  const favoriteCarIdsByUser = useCarUiStore(
+    (state) => state.favoriteCarIdsByUser,
+  );
   const toggleFavorite = useCarUiStore((state) => state.toggleFavorite);
+
+  const favoriteCarIds = user ? (favoriteCarIdsByUser[user.id] ?? []) : [];
 
   useEffect(() => {
     if (!id) return;
@@ -97,7 +103,11 @@ export default function CarDetailsPage() {
               ? 'btn favorite-button active-favorite'
               : 'btn favorite-button'
           }
-          onClick={() => toggleFavorite(car.id)}
+          onClick={() => {
+            if (user) {
+              toggleFavorite(user.id, car.id);
+            }
+          }}
         >
           {isFavorite ? 'Ulubiony' : 'Ulubione'}
         </button>

@@ -1,5 +1,6 @@
 import { Link } from 'react-router';
 import { bodyTypeLabels, fuelTypeLabels, type Car } from '../models/Car';
+import { useAuthStore } from '../store/useAuthStore';
 import { useCarUiStore } from '../store/useCarUiStore';
 
 interface CarCardProps {
@@ -8,10 +9,15 @@ interface CarCardProps {
 }
 
 export default function CarCard({ car, onDelete }: CarCardProps) {
-  const isFavorite = useCarUiStore((state) =>
-    state.favoriteCarIds.includes(car.id),
+  const user = useAuthStore((state) => state.user);
+  const favoriteCarIdsByUser = useCarUiStore(
+    (state) => state.favoriteCarIdsByUser,
   );
   const toggleFavorite = useCarUiStore((state) => state.toggleFavorite);
+
+  const favoriteCarIds = user ? (favoriteCarIdsByUser[user.id] ?? []) : [];
+  const isFavorite = favoriteCarIds.includes(car.id);
+  const isAdmin = user?.roles.includes('Admin') ?? false;
 
   return (
     <div className="card car-item">
@@ -33,7 +39,11 @@ export default function CarCard({ car, onDelete }: CarCardProps) {
               ? 'btn favorite-button active-favorite'
               : 'btn favorite-button'
           }
-          onClick={() => toggleFavorite(car.id)}
+          onClick={() => {
+            if (user) {
+              toggleFavorite(user.id, car.id);
+            }
+          }}
         >
           {isFavorite ? 'Ulubiony' : 'Ulubione'}
         </button>
@@ -43,13 +53,15 @@ export default function CarCard({ car, onDelete }: CarCardProps) {
         <Link to={`/cars/${car.id}/edit`} className="btn btn-warning">
           Edytuj
         </Link>
-        <button
-          type="button"
-          onClick={() => onDelete(car.id)}
-          className="btn btn-danger"
-        >
-          Usuń
-        </button>
+        {isAdmin && (
+          <button
+            type="button"
+            onClick={() => onDelete(car.id)}
+            className="btn btn-danger"
+          >
+            Usuń
+          </button>
+        )}
       </div>
     </div>
   );

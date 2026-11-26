@@ -90,7 +90,6 @@ builder.Services.AddTransient(
 var app = builder.Build();
 
 app.UseMiddleware<ApiExceptionMiddleware>();
-app.UseCors("CorsPolicy");
 
 if (app.Environment.IsDevelopment())
 {
@@ -98,6 +97,9 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseHttpsRedirection();
+app.UseStaticFiles();
+app.UseRouting();
+app.UseCors("CorsPolicy");
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();
@@ -110,6 +112,7 @@ try
     var context = services.GetRequiredService<DataContext>();
     await context.Database.MigrateAsync();
     await Seed.SeedData(context);
+    await FeatureSeed.SeedAsync(context);
 
     var userManager = services.GetRequiredService<UserManager<AppUser>>();
     var roleManager = services.GetRequiredService<RoleManager<IdentityRole>>();
